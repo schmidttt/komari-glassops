@@ -1,7 +1,9 @@
 /**
  * 根据 IP 在线查询地理坐标与城市，用于地球的城市级定位。
  *
- * 多个免费 HTTPS 服务依次回退（ip.sb → ipinfo.io → ipwho.is → ipapi.co），任一返回经纬度即采用；
+ * 多个免费 HTTPS 服务交叉校验（ipinfo.io → ipwho.is → ipapi.co，ip.sb 仅作最后兜底）：
+ * 收集至少两个结果并比对国家代码，不一致时再取第三个做多数表决，
+ * 避免单个服务数据过期导致定位错误（例如 ip.sb 曾把香港 IP 标为拉脱维亚）。
  * 结果按 IP 缓存到 localStorage（带版本与过期时间），避免重复请求与频率限制。
  * 全部失败时写入短期负缓存，调用方应回落到国家级定位。
  */
@@ -18,7 +20,7 @@ export interface IpGeo {
 }
 
 const CACHE_PREFIX = 'komari-glassops:ipgeo'
-const CACHE_VERSION = 3
+const CACHE_VERSION = 4
 const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000 // 30 天
 const NEGATIVE_CACHE_TTL_MS = 6 * 60 * 60 * 1000 // 6 小时
 const IP_GEO_TIMEOUT_MS = 5000
@@ -232,24 +234,65 @@ const fromIpwhois: Provider = async (ip) => {
 }
 
 const PROVIDERS: ProviderEntry[] = [
-  { id: 'ip.sb', lookup: fromIpSb },
   { id: 'ipinfo.io', lookup: fromIpinfo },
   { id: 'ipwho.is', lookup: fromIpwhois },
   { id: 'ipapi.co', lookup: fromIpapiCo },
+  // ip.sb 的 GeoIP 库更新滞后，曾把香港 IP 误标为拉脱维亚，仅作为最后兜底
+  { id: 'ip.sb', lookup: fromIpSb },
 ]
+
+/** 前三个为可信服务，轮流作为起始站点；ip.sb 始终排在最后兜底 */
+const TRUSTED_PROVIDER_COUNT = 3
+/** 至少收集多少个结果才做交叉校验 */
+const CONSENSUS_TARGET = 2
+/** 最多比对几个结果，避免请求过多触发频控 */
+const MAX_LOOKUPS = 3
 
 const providerStates = new Map<string, ProviderState>()
 
-// 轮询起始服务：每次查询从不同站点开始，避免所有请求都打到同一站点导致频控后整体失败
+// 轮询起始服务：只在可信服务间轮换，分摊请求压力；ip.sb 永远最后兜底
 let providerCursor = 0
 function orderedProviders(): ProviderEntry[] {
-  const n = PROVIDERS.length
+  const trusted = PROVIDERS.slice(0, TRUSTED_PROVIDER_COUNT)
+  const fallbacks = PROVIDERS.slice(TRUSTED_PROVIDER_COUNT)
+  const n = trusted.length
   const start = providerCursor % n
   providerCursor = (providerCursor + 1) % n
-  const providers = Array.from({ length: n }, (_, i) => PROVIDERS[(start + i) % n]!)
+  const rotated = Array.from({ length: n }, (_, i) => trusted[(start + i) % n]!)
+  const ordered = [...rotated, ...fallbacks]
   const now = Date.now()
-  const available = providers.filter(provider => (providerStates.get(provider.id)?.blockedUntil ?? 0) <= now)
-  return available.length > 0 ? available : providers
+  const available = ordered.filter(provider => (providerStates.get(provider.id)?.blockedUntil ?? 0) <= now)
+  return available.length > 0 ? available : ordered
+}
+
+function countryCodeOf(geo: IpGeo): string {
+  return (geo.countryCode || '').toUpperCase()
+}
+
+/** 已收集的结果是否就国家代码达成一致 */
+function hasConsensus(results: Array<{ geo: IpGeo }>): boolean {
+  if (results.length < CONSENSUS_TARGET)
+    return false
+  const first = countryCodeOf(results[0]!.geo)
+  return results.every(({ geo }) => countryCodeOf(geo) === first)
+}
+
+/** 多数表决选出最终国家代码；平票时保留优先级更高（先返回）的结果 */
+function pickConsensusGeo(results: Array<{ geo: IpGeo }>): IpGeo {
+  const counts = new Map<string, number>()
+  for (const { geo } of results) {
+    const code = countryCodeOf(geo)
+    counts.set(code, (counts.get(code) ?? 0) + 1)
+  }
+  let bestCode = ''
+  let bestCount = 0
+  for (const [code, count] of counts) {
+    if (count > bestCount) {
+      bestCode = code
+      bestCount = count
+    }
+  }
+  return results.find(({ geo }) => countryCodeOf(geo) === bestCode)!.geo
 }
 
 function markProviderSuccess(id: string): void {
@@ -283,23 +326,37 @@ export async function lookupIpGeo(ip: string): Promise<IpGeo | null> {
     return existing
 
   const task = (async () => {
-    // 从轮询选出的起始站点开始，依次回退，分摊请求压力
+    // 从轮询选出的起始站点开始交叉校验，最多取 MAX_LOOKUPS 个成功结果
+    const results: Array<{ geo: IpGeo }> = []
     for (const provider of orderedProviders()) {
       try {
         const geo = await provider.lookup(normalizedIp)
         if (geo && isValidGeo(geo)) {
           markProviderSuccess(provider.id)
-          writeCache(normalizedIp, geo)
-          return geo
+          results.push({ geo })
         }
-        markProviderFailure(provider.id)
+        else {
+          markProviderFailure(provider.id)
+        }
       }
       catch {
         markProviderFailure(provider.id)
       }
+
+      // 国家代码达成一致，或已达比对上限，立即停止后续请求
+      if (hasConsensus(results) || results.length >= MAX_LOOKUPS)
+        break
     }
-    writeNegativeCache(normalizedIp)
-    return null
+
+    if (!results.length) {
+      writeNegativeCache(normalizedIp)
+      return null
+    }
+
+    // 只有一个可用结果时直接采用；多个结果按多数表决，避免单个数据源错误
+    const geo = pickConsensusGeo(results)
+    writeCache(normalizedIp, geo)
+    return geo
   })()
 
   inflight.set(normalizedIp, task)
