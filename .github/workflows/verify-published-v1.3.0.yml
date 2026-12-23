@@ -1,0 +1,108 @@
+name: Verify published GlassOps v1.3.0
+on:
+  push:
+    branches: [codex/verify-glassops-v1.3.0]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PACKAGE: komari-glassops-v1.3.0-build-604e79e.zip
+      DIGEST: e5c4737fc145230c10af4ef678bc6ee687f3d5b821c941ef9baa6d4c37a77e0f
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 604e79e264bed58c496dff520cb30e09896c7034
+          persist-credentials: false
+      - name: Check anonymous public download, hash and ZIP integrity
+        run: |
+          curl -fsSL --retry 3 --max-time 120 "https://github.com/schmidttt/komari-glassops/releases/download/v1.3.0/$PACKAGE" -o "$RUNNER_TEMP/$PACKAGE"
+          echo "$DIGEST  $RUNNER_TEMP/$PACKAGE" | sha256sum --check
+          unzip -tq "$RUNNER_TEMP/$PACKAGE"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Compare all files with a clean rebuild of the tagged commit
+        run: |
+          bun install --frozen-lockfile
+          bun run build-only
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, os, zipfile
+          filename = os.environ["PACKAGE"]
+          with zipfile.ZipFile(filename) as rebuilt, zipfile.ZipFile(Path(os.environ["RUNNER_TEMP"]) / filename) as public:
+              names = public.namelist()
+              assert len(set(names)) == len(names) == 1912
+              assert sorted(names) == sorted(rebuilt.namelist())
+              manifest = json.loads(public.read("komari-theme.json"))
+              assert manifest["short"] == "GlassOps" and manifest["version"] == "1.3.0"
+              assert public.read("preview.png") == public.read(manifest["preview"])
+              differences = [p for p in names if public.read(p) != rebuilt.read(p)]
+              print("Compared", len(names), "entries, different files:", len(differences), differences[:10])
+              assert not differences
+          PY
+          cp "$RUNNER_TEMP/$PACKAGE" "$PACKAGE"
+          echo "$DIGEST  $PACKAGE" | sha256sum --check
+      - name: Install Chromium
+        run: bunx playwright install --with-deps chromium
+      - name: Upgrade from v1.1.0 with the downloaded release on isolated Komari 1.7.0
+        run: |
+          curl -fsSL --retry 3 --max-time 120 https://github.com/komari-monitor/komari/releases/download/1.7.0/komari-linux-amd64 -o "$RUNNER_TEMP/komari"
+          curl -fsSL --retry 3 --max-time 120 https://github.com/schmidttt/komari-glassops/releases/download/v1.1.0/komari-glassops-v1.1.0-build-07b651c.zip -o "$RUNNER_TEMP/old.zip"
+          echo "15d3837b077bf4e1fbb50aae3871b628ae16f0843ad99a2513e78bee03da1c03  $RUNNER_TEMP/old.zip" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/komari"
+          node scripts/verify-komari-admin.mjs "$RUNNER_TEMP/komari" 1.7.0 "$RUNNER_TEMP/old.zip"
+      - name: Sample orbit visibility and opacity during globe dragging
+        run: |
+          cat > tests/visual/release-orbit-probe.spec.ts <<'TS'
+          import { expect, test } from '@playwright/test'
+          import { installKomariFixture } from './fixtures/komari'
+          test('rear hemisphere always hides particles during CSS interpolation', async ({page}) => {
+            test.setTimeout(90000)
+            await page.setViewportSize({width:1280,height:720})
+            await installKomariFixture(page,{dark:true,earthRenderer:'cobe',disablePageAnimation:false,stopEarth:true})
+            await page.goto('/')
+            const stage=page.locator('.cobe-globe-stage')
+            const planets=stage.locator('.cobe-orbit-spark')
+            await expect(planets).toHaveCount(3)
+            await expect(planets.first()).toHaveAttribute('data-orbit-visible',/true|false/)
+            const box=(await stage.locator('canvas').boundingBox())!
+            let hidden=0, front=0, intermediate=0, violations=0
+            for(let i=0;i<8;i++){
+              await page.mouse.move(box.x+box.width*0.68,box.y+box.height*0.18)
+              await page.mouse.down()
+              await page.mouse.move(box.x+box.width*0.24,box.y+box.height*0.3,{steps:10})
+              await page.mouse.up()
+              for(const time of [0,40,140]){
+                if(time) await page.waitForTimeout(time)
+                const states=await planets.evaluateAll(els=>els.map(el=>{
+                  const p=el as SVGGElement
+                  const style=getComputedStyle(p)
+                  return {back:p.dataset.orbitDepth!.startsWith('-'),visible:p.dataset.orbitVisible==='true',target:Number(p.style.opacity),opacity:Number(style.opacity),visibility:style.visibility}
+                }))
+                for(const s of states){
+                  if(s.back){
+                    hidden++
+                    if(s.visible || s.visibility!=='hidden' || s.target!==0) violations++
+                    if(s.opacity!==0) intermediate++
+                  } else {
+                    front++
+                    if(!s.visible || s.visibility!=='visible') violations++
+                  }
+                }
+              }
+            }
+            console.log('Orbit samples', {hidden,front,intermediate,violations})
+            expect(hidden).toBeGreaterThan(0)
+            expect(front).toBeGreaterThan(0)
+            expect(violations).toBe(0)
+          })
+          TS
+          bunx playwright test tests/visual/release-orbit-probe.spec.ts --reporter=list
