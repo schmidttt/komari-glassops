@@ -1,4 +1,4 @@
-import type { Client, NodeStatus } from '@/utils/rpc'
+import type { Client, NodeStatus, TrafficCycle } from '@/utils/rpc'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { useAppStore } from '@/stores/app'
@@ -8,7 +8,7 @@ import { parseNodeGroups } from '@/utils/groupHelper'
 export type TrafficLimitType = 'up' | 'down' | 'min' | 'max' | 'sum'
 
 /** 节点完整信息（合并 Client 和 Status） */
-export interface NodeData {
+export interface NodeData extends TrafficCycle {
   uuid: string
   // Client 信息
   name: string
@@ -73,7 +73,7 @@ export interface NodeData {
 export type WsConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting'
 
 /** 状态数据（用于更新） */
-interface StatusData {
+interface StatusData extends TrafficCycle {
   online: boolean
   time: string
   cpu: number
@@ -261,6 +261,11 @@ const useNodesStore = defineStore('nodes', () => {
       node.net_total_up = status.net_total_up
     if (node.net_total_down !== status.net_total_down)
       node.net_total_down = status.net_total_down
+    // Reset optional fields on mode changes, older servers and omitted false flags.
+    node.traffic_cycle_mode = status.traffic_cycle_mode
+    node.traffic_cycle_start = status.traffic_cycle_start
+    node.traffic_cycle_end = status.traffic_cycle_end
+    node.traffic_calibrated = status.traffic_calibrated === true
     if (node.traffic_up !== status.traffic_up)
       node.traffic_up = status.traffic_up
     if (node.traffic_down !== status.traffic_down)

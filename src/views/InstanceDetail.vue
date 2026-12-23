@@ -11,19 +11,21 @@ import { useAppStore } from '@/stores/app'
 import { useNodesStore } from '@/stores/nodes'
 import { getPassMarkCpuLookupUrl } from '@/utils/cpuBenchmark'
 import { formatBytesPerSecondWithConfig, formatBytesWithConfig, formatDateTime, formatUptimeWithFormat } from '@/utils/helper'
-import { getTrafficUsed, hasTrafficLimit } from '@/utils/nodeMetricsHelper'
+import { getTrafficUsed, hasTrafficCycle, hasTrafficLimit } from '@/utils/nodeMetricsHelper'
 import { getOSImage, getOSName } from '@/utils/osImageHelper'
 import { getRegionCode, getRegionDisplayName } from '@/utils/regionHelper'
 import { parseTags } from '@/utils/tagHelper'
 
 const LoadChart = defineAsyncComponent(() => import('@/components/LoadChart.vue'))
+const TrafficPanel = defineAsyncComponent(() => import('@/components/TrafficPanel.vue'))
+const AvailabilityPanel = defineAsyncComponent(() => import('@/components/AvailabilityPanel.vue'))
 const PingChart = defineAsyncComponent(() => import('@/components/PingChart.vue'))
 
 const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
 const nodesStore = useNodesStore()
-const activeDetailSection = ref<'load' | 'ping'>('ping')
+const activeDetailSection = ref<'load' | 'ping' | 'traffic' | 'availability'>('ping')
 const data = computed(() => nodesStore.visibleNodesByUuid.get(String(route.params.id)))
 const detailNodes = computed(() => nodesStore.visibleNodes)
 const detailNodeIndex = computed(() => detailNodes.value.findIndex(node => node.uuid === data.value?.uuid))
@@ -122,7 +124,7 @@ const networkInfo = computed<InfoItem[]>(() => {
 
   return [
     {
-      label: '总流量',
+      label: hasTrafficCycle(node) ? '本期流量' : '总流量',
       value: `↑ ${formatBytes(node.net_total_up ?? 0)}  ↓ ${formatBytes(node.net_total_down ?? 0)} · ${formatBytes(trafficUsed)} / ${trafficLimit}`,
       icon: 'tabler:arrows-transfer-up-down',
     },
@@ -343,7 +345,7 @@ watch(data, () => {
       </section>
 
       <Tabs v-model="activeDetailSection" class="px-4">
-        <TabsList class="grid h-12 w-full grid-cols-2 gap-1 rounded-xl border-0 bg-card/48 p-1.5 shadow-inner backdrop-blur-xl">
+        <TabsList class="grid h-12 w-full grid-cols-4 gap-1 rounded-xl border-0 bg-card/48 p-1.5 shadow-inner backdrop-blur-xl">
           <TabsTrigger
             value="ping"
             class="detail-section-trigger h-9 rounded-lg !border-0 bg-transparent text-xs font-semibold text-muted-foreground shadow-none ring-0 transition-colors data-[state=active]:ring-0"
@@ -358,11 +360,21 @@ watch(data, () => {
             <Icon icon="tabler:activity" width="14" height="14" />
             负载
           </TabsTrigger>
+          <TabsTrigger value="traffic" class="detail-section-trigger h-9 gap-1 rounded-lg !border-0 bg-transparent px-1 text-xs font-semibold text-muted-foreground shadow-none">
+            <Icon icon="tabler:arrows-transfer-up-down" width="14" height="14" />
+            流量
+          </TabsTrigger>
+          <TabsTrigger value="availability" class="detail-section-trigger h-9 gap-1 rounded-lg !border-0 bg-transparent px-1 text-xs font-semibold text-muted-foreground shadow-none">
+            <Icon icon="tabler:clock-check" width="14" height="14" />
+            在线率
+          </TabsTrigger>
         </TabsList>
       </Tabs>
 
       <PingChart v-if="activeDetailSection === 'ping'" :uuid="data.uuid" class="px-4" />
-      <LoadChart v-else :uuid="data.uuid" class="px-4" />
+      <LoadChart v-else-if="activeDetailSection === 'load'" :uuid="data.uuid" class="px-4" />
+      <TrafficPanel v-else-if="activeDetailSection === 'traffic'" :key="data.uuid" :node="data" class="mx-4" />
+      <AvailabilityPanel v-else :key="data.uuid" :uuid="data.uuid" class="mx-4" />
     </template>
   </div>
 </template>

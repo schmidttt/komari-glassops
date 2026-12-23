@@ -21,6 +21,7 @@ import {
   getRealtimeTotalSpeed,
   getTrafficUsed,
   getTrafficUsedPercentage,
+  hasTrafficCycle,
   isExpiringNode,
   isHighLoadNode,
   isTrafficWarningNode,
@@ -474,7 +475,7 @@ function getCardDefinition(key: GeneralCardKey): GeneralMetricCard {
     case 'totalTraffic':
       return {
         key: 'totalTraffic',
-        label: '累计流量',
+        label: summaryNodes.value.some(hasTrafficCycle) ? '流量合计' : '累计流量',
         icon: 'tabler:download',
         value: totalTrafficTooltip.value.value,
         unit: totalTrafficTooltip.value.unit,

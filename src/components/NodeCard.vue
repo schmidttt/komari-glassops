@@ -14,7 +14,7 @@ import { useNodePingDisplay } from '@/composables/useNodePingDisplay'
 import { useAppStore } from '@/stores/app'
 import { formatBytesPerSecondWithConfig, formatBytesWithConfig, formatDateTime, getStatus } from '@/utils/helper'
 import { HOME_PING_HOUR_OPTIONS } from '@/utils/homePingConfig'
-import { getDiskPercentage, getMemoryPercentage, getTrafficUsed, getTrafficUsedPercentage, hasTrafficLimit } from '@/utils/nodeMetricsHelper'
+import { getDiskPercentage, getMemoryPercentage, getTrafficUsed, getTrafficUsedPercentage, hasTrafficCycle, hasTrafficLimit } from '@/utils/nodeMetricsHelper'
 import { getOSImage, getOSName } from '@/utils/osImageHelper'
 import { getRegionCode, getRegionDisplayName } from '@/utils/regionHelper'
 import { formatPriceWithCycle, getExpireStatus, getExpireText, hasIPv4, hasIPv6, isFreeNode } from '@/utils/tagHelper'
@@ -436,7 +436,7 @@ function hasRegion(region: string | null | undefined): boolean {
           >
             <div class="node-card-status-panel__label mb-1 flex items-center gap-1 text-[9px] font-semibold text-foreground/85">
               <Icon icon="tabler:arrows-transfer-up-down" width="11" height="11" />
-              <span class="truncate">累计流量</span>
+              <span class="truncate">{{ hasTrafficCycle(node) ? '本期流量' : '累计流量' }}</span>
             </div>
             <div class="node-card-status-panel__value space-y-0.5 text-[9px] tabular-nums">
               <div class="flex min-w-0 items-center gap-1">
@@ -625,7 +625,7 @@ function hasRegion(region: string | null | undefined): boolean {
             data-node-traffic-summary
           >
             <div class="node-card-status-panel__label flex items-center justify-center px-1 py-1.5 text-center text-[10px] font-semibold leading-3.5 text-foreground/85">
-              <span>累计<br>流量</span>
+              <span>{{ hasTrafficCycle(node) ? '本期' : '累计' }}<br>流量</span>
             </div>
             <div class="node-card-status-panel__value flex min-w-0 flex-col justify-center gap-0.5 px-1.5 py-1.5 text-[10px] font-normal tabular-nums">
               <div class="flex min-w-0 items-center gap-1">

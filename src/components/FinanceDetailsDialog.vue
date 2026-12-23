@@ -23,6 +23,8 @@ interface UsageSnapshot {
   uptime: number | null
   online: boolean
   statusUpdatedAt: string
+  cycleMode: NodeData['traffic_cycle_mode']
+  calibrated: boolean
 }
 
 const props = defineProps<{
@@ -160,6 +162,8 @@ watch(() => props.open, (open) => {
     down: typeof node.net_total_down === 'number' && Number.isFinite(node.net_total_down) && node.net_total_down >= 0 ? node.net_total_down : null,
     uptime: typeof node.uptime === 'number' && Number.isFinite(node.uptime) && node.uptime >= 0 ? node.uptime : null,
     online: node.online,
+    cycleMode: node.traffic_cycle_mode,
+    calibrated: node.traffic_calibrated === true,
     statusUpdatedAt: node.status_updated_at || node.time || '',
   }]))
 }, { immediate: true })
@@ -374,7 +378,13 @@ function formatTraffic(tib: number): string {
 
         <TabsContent value="metered" class="space-y-3">
           <div class="rounded-md border border-sky-500/20 bg-sky-500/7 px-3 py-2 text-xs text-muted-foreground">
-            按量费用估算器仅在当前浏览器计算，不写入 Komari。当前探针累计流量可能因机器重启、Agent 重启或网卡变化而重置，也可能包含安装 Komari 前的流量。1 TiB = 1024⁴ bytes，本结果不是正式账单。
+            <template v-if="selectedSnapshot?.cycleMode && selectedSnapshot.cycleMode !== 'agent'">
+              采用 Komari 服务端{{ selectedSnapshot.cycleMode === 'manual' ? '手动重置后的' : '本期' }}用量{{ selectedSnapshot.calibrated ? '（已校准）' : '' }}。请核对计费时长与账期，开机时长可能不同。
+            </template>
+            <template v-else>
+              Agent 累计流量可能随重启或网卡变化重置，也可能包含安装前的流量。
+            </template>
+            仅在浏览器内估算，实际费用以服务商账单为准。1 TiB = 1024⁴ 字节。
           </div>
 
           <div class="flex flex-wrap items-end gap-3">
@@ -453,7 +463,7 @@ function formatTraffic(tib: number): string {
           </div>
 
           <div v-if="!usageAvailable" class="rounded-md border border-amber-500/25 bg-amber-500/8 px-3 py-5 text-center text-sm text-amber-700 dark:text-amber-300">
-            当前节点离线或没有可用的实时累计流量，无法进行本次估算。
+            当前节点离线或没有可用的流量数据，无法进行本次估算。
           </div>
           <div v-else-if="selectedEstimate" class="grid grid-cols-2 divide-x divide-y divide-border/60 overflow-hidden rounded-md border border-border/60 md:grid-cols-4 md:divide-y-0">
             <div class="p-3">

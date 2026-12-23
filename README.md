@@ -3,7 +3,7 @@
 面向 [Komari Monitor](https://github.com/komari-monitor/komari) 的社区维护型毛玻璃运维主题，重点优化宽屏信息密度、节点监控效率、地球视图和深浅色体验。
 
 [![Release](https://img.shields.io/github/v/release/Schmidttt/komari-glassops?style=flat-square&label=Release)](https://github.com/Schmidttt/komari-glassops/releases/latest)
-[![Komari](https://img.shields.io/badge/Komari-1.6.0-2f81f7?style=flat-square)](https://github.com/komari-monitor/komari/releases/tag/1.6.0)
+[![Komari](https://img.shields.io/badge/Komari-1.7.0-2f81f7?style=flat-square)](https://github.com/komari-monitor/komari/releases/tag/1.7.0)
 [![License](https://img.shields.io/github/license/Schmidttt/komari-glassops?style=flat-square)](LICENSE)
 
 [下载最新版](https://github.com/Schmidttt/komari-glassops/releases/latest) · [查看特色](#核心特色) · [安装主题](#安装与更新) · [版本日志](#版本日志)
@@ -12,13 +12,13 @@
 
 ## 当前版本
 
-| 项目     | 说明                                                           |
-| -------- | -------------------------------------------------------------- |
-| 最新版本 | `v1.1.0`                                                       |
-| 重点适配 | Komari `1.6.2` 前台。内嵌后台按版本选择，1.6.2 使用官方后台。  |
-| 默认外观 | 暗色毛玻璃                                                     |
-| 安装方式 | 在 Komari 后台导入主题 ZIP                                     |
-| 版本概要 | 线路对比、Ping 和网络图表修正、列表资源排序与 1.6.2 兼容验证。 |
+| 项目     | 说明                                               |
+| -------- | -------------------------------------------------- |
+| 最新版本 | `v1.3.0`                                           |
+| 重点适配 | Komari `1.7.0` 前台。1.7.0 与 1.6.2 使用官方后台。 |
+| 默认外观 | 暗色毛玻璃                                         |
+| 安装方式 | 在 Komari 后台导入主题 ZIP                         |
+| 版本概要 | 原生账期、配额预测、Agent 在线率与断连明细。       |
 
 GlassOps 适合希望在保留 Komari 简洁体验的同时，进一步强化首页信息密度、节点检索和日常运维能力的用户。
 
@@ -37,6 +37,12 @@ GlassOps 适合希望在保留 Komari 简洁体验的同时，进一步强化首
 - 首页按任务分别展示最新延迟、近期走势和丢包，不把不同线路的数据混成平均值。
 - 支持节点收藏、增强搜索、常用状态筛选、离线置底和最多四台节点横向比较。线路页签在同一任务、同一时段比较延迟与丢包。
 - 登录后可使用拓扑、性价比、健康摘要、数据快照和审计日志等运维工具；不受当前 Komari 核心支持的能力会自动提示或降级。
+
+### 流量账期与在线率
+
+- 节点详情的「流量」读取 Komari 1.7.0 的用量、重置时间和校准状态。月度或固定天数账期使用服务端的起止时间，管理员可查看节点时区。没有周期边界时只显示已知用量。
+- 在「高级工具 → 健康 → 生成摘要」查看预计在重置前触及配额的节点。预测最多使用本期最近 7 天的区间流量，要求至少 24 小时、覆盖率不低于 80%。历史不足时不会用开机时长代替。
+- 「在线率」使用同站的 [Availability History](https://github.com/Chen017/komari-plugin-availability-history) 插件。访客只查看可见节点的汇总。管理员可查看当前节点近 30 天内最近 100 条连接事件对应的断连明细。未启用插件时其他功能仍可使用。
 
 ### 三种地球与地图
 
@@ -72,6 +78,11 @@ dist/
 ## 版本日志
 
 版本日志按新到旧排列，记录每个版本对实际使用有影响的变化。更细的技术记录见 [CHANGELOG.md](CHANGELOG.md)。
+
+### [v1.3.0](docs/release-v1.3.0.md) — 账期、用量预测与连接记录
+
+- 兼容 Komari 1.7.0 的流量账本，区分累计读数、区间增量和本期配额。
+- 详情增加「流量」和「在线率」，保留原有延迟、负载和首页线路对比。
 
 ### [v1.1.0](https://github.com/Schmidttt/komari-glassops/releases/tag/v1.1.0) — 线路对比与监控图表
 
@@ -157,7 +168,7 @@ dist/
 
 ## 兼容与验证
 
-- 内嵌后台分别适配 Komari `1.4.3` 与 `1.5.0-fix1`；其他版本或版本查询失败时使用官方后台。升级后端前须确认 Agent 支持 v2 上报；使用内置流量定时报告的用户应先迁移到对应插件。
+- 内嵌后台分别适配 Komari `1.4.3`、`1.5.0-fix1` 与 `1.6.0`。其他版本或版本查询失败时使用官方后台。升级后端前须确认 Agent 支持 v2 上报；使用内置流量定时报告的用户应先迁移到对应插件。
 - 发布前会检查代码规范、Vue 类型、生产构建、主题包结构和浏览器交互，并通过 GitHub Actions 复核构建与视觉回归。
 - 浏览器回归使用固定虚构数据，另有隔离真实后端的上传、保存和工作台加载检查，不连接生产节点或账号；不同反向代理、浏览器/GPU 和大规模真实节点环境仍建议自行验证。
 
@@ -170,15 +181,17 @@ bun install --frozen-lockfile
 bun run dev
 bun run lint
 bun run build
+bunx playwright test -c playwright.logic.config.ts
 bun run test:visual
 ```
 
 `bun run build` 会生成 `dist/` 和 `komari-glassops-v<version>-build-<short-sha>.zip`。版本号只维护在 `komari-theme.json`；工作区存在未提交修改时，构建标识会追加 `-dirty`。
 
-隔离后端联调（先构建主题包，提供 Komari `1.5.0-fix1` 可执行文件）：
+隔离后端联调前先构建主题包，并准备对应版本的 Komari 可执行文件和上一个主题包。
 
 ```bash
-node scripts/verify-komari-admin.mjs /path/to/komari-1.5.0-fix1
+node scripts/verify-komari-admin.mjs /path/to/komari-1.7.0 1.7.0 /path/to/glassops-v1.1.0.zip
+node scripts/verify-komari-admin.mjs /path/to/komari-1.6.2 1.6.2 /path/to/glassops-v1.0.11.zip
 ```
 
 脚本临时创建本机测试账号、数据库和离线节点，结束后清理，不验证远程命令执行或文件写入。本机使用 Chrome 时可设置 `PLAYWRIGHT_CHANNEL=chrome`。

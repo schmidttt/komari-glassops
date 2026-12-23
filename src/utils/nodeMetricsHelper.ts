@@ -12,6 +12,10 @@ export interface HighLoadMetric {
   percentage: number
 }
 
+export function hasTrafficCycle(node: Pick<NodeData, 'traffic_cycle_mode'>): boolean {
+  return node.traffic_cycle_mode === 'monthly' || node.traffic_cycle_mode === 'fixed_days'
+}
+
 export function hasTrafficLimit(node: Pick<NodeData, 'traffic_limit'>): boolean {
   return (node.traffic_limit || 0) > 0
 }
