@@ -93,11 +93,11 @@ test('embedded version selection is exact and unknown releases use official admi
   expect(normalizeKomariVersion(' v1.5.0-fix1 ')).toBe('1.5.0-fix1')
   for (const version of ['1.4.3', 'v1.4.3', '1.5.0-fix1', 'v1.5.0-fix1', '1.6.0', 'v1.6.0'])
     expect(supportsEmbeddedAdmin(version)).toBe(true)
-  for (const version of ['1.5.0', '1.5.1', '1.5.0-fix2', '1.4.3-beta.1', '1.5.0-fix1-beta', '1.6.0-beta', '1.6.1', '', null, {}, 'unknown'])
+  for (const version of ['1.5.0', '1.5.1', '1.5.0-fix2', '1.4.3-beta.1', '1.5.0-fix1-beta', '1.6.0-beta', '1.6.1', '1.6.2', '1.7.0', 'v1.7.0', '', null, {}, 'unknown'])
     expect(supportsEmbeddedAdmin(version)).toBe(false)
 })
 
-for (const backendVersion of ['1.5.0', '1.5.1', '1.5.0-fix2', '1.6.1', 'unknown']) {
+for (const backendVersion of ['1.5.0', '1.5.1', '1.5.0-fix2', '1.6.1', '1.6.2', '1.7.0', 'v1.7.0', 'unknown']) {
   test(`header falls back to official admin for ${backendVersion}`, async ({ page }) => {
     await installKomariFixture(page, { hideEarth: true, backendVersion })
     await page.route('**/admin', route => route.fulfill({ contentType: 'text/html', body: '<title>Official admin</title>' }))

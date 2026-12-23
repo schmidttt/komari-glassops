@@ -12,10 +12,11 @@ import { EMBEDDED_ADMIN_PROFILES } from '../src/constants/admin.ts'
 // This check creates a disposable local account/database; it never uses a live site.
 const binary = process.argv[2]
 if (!binary)
-  throw new Error('Usage: node scripts/verify-komari-admin.mjs /path/to/komari [1.6.2|1.6.0|1.5.0-fix1|1.4.3] [previous-theme.zip]')
+  throw new Error('Usage: node scripts/verify-komari-admin.mjs /path/to/komari [1.7.0|1.6.2|1.6.0|1.5.0-fix1|1.4.3] [previous-theme.zip]')
 const expectedVersion = process.argv[3] || '1.6.0'
 const profile = EMBEDDED_ADMIN_PROFILES.find(item => item.versions.includes(expectedVersion))
-const official = expectedVersion === '1.6.2'
+const ledger = expectedVersion === '1.7.0'
+const official = ledger || expectedVersion === '1.6.2'
 const previousTheme = process.argv[4]
 if (!profile && !official)
   throw new Error('The requested backend has no verified admin profile')
@@ -173,6 +174,37 @@ try {
     return metrics.series?.some(series => series.points?.some(point => point.value === 67.8)) ?? false
   }, { timeout: 15000 }).toBe(true)
   passed('real metric store returns reported CPU history')
+  if (ledger) {
+    // This account, node and ledger exist only in the disposable test instance.
+    await rpc('admin:updateClientTrafficConfig', {
+      uuid,
+      mode: 'monthly',
+      reset_day: 8,
+      timezone: 'Asia/Shanghai',
+      traffic_limit: 10737418240,
+      traffic_limit_type: 'sum',
+      preserve_current_usage: false,
+    })
+    await report(67.8)
+    await rpc('admin:calibrateClientTraffic', { uuid, target_up: 1073741824, target_down: 2147483648, suppress_alert: true })
+    const config = await rpc('admin:getClientTraffic', { uuid })
+    expect(config).toMatchObject({ mode: 'monthly', timezone: 'Asia/Shanghai', reset_day: 8 })
+    const status = await rpc('common:getNodesLatestStatus', { uuid })
+    expect(status).toMatchObject({ traffic_cycle_mode: 'monthly', traffic_calibrated: true, net_total_up: 1073741824, net_total_down: 2147483648 })
+    expect(status.traffic_cycle_end).toBe(config.cycle_end_at)
+    await page.goto(`/instance/${uuid}`)
+    await page.getByRole('tab', { name: '流量', exact: true }).click()
+    const bill = page.getByRole('region', { name: '流量账期' })
+    await expect(bill).toContainText('已校准')
+    await expect(bill).toContainText('30.0%')
+    await expect(bill).toContainText('每月 8 日重置')
+    await page.screenshot({ path: resolve(artifacts, 'traffic.png'), fullPage: true })
+    await page.getByRole('tab', { name: '在线率', exact: true }).click()
+    await expect(page.getByRole('region', { name: 'Agent 在线率' })).toContainText(/未检测到|暂时无法|无权查看/)
+    await page.getByRole('button', { name: '返回首页' }).click()
+    await expect(page.getByRole('heading', { name: 'GlassOps Compatibility Lab' })).toBeVisible()
+    passed('monthly traffic, calibration, unavailable plugin and return navigation')
+  }
   if (official) {
     const peerName = 'Synthetic comparison peer'
     const second = await (await checked('post', '/api/admin/client/add', { data: { name: peerName } })).json()
@@ -223,7 +255,7 @@ try {
   }
   await expect(page.locator('body')).toContainText(/Dashboard|仪表板|仪表盘/)
   await page.screenshot({ path: resolve(artifacts, 'admin.png'), fullPage: true })
-  passed(official ? 'Komari 1.6.2 official administration loads' : 'version selection and embedded administration loads')
+  passed(official ? `Komari ${expectedVersion} official administration loads` : 'version selection and embedded administration loads')
   await page.goto(entry ? `${entry}%2Fadmin%2Ftheme_managed` : '/admin/theme_managed')
   await expect(page).toHaveURL(`${baseURL}/admin/theme_managed`)
   await expect(page.locator('body')).toContainText('基础与外观')

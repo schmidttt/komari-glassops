@@ -86,11 +86,20 @@ jobs:
           chmod +x "$RUNNER_TEMP/komari-1.6.2"
           node scripts/verify-komari-admin.mjs "$RUNNER_TEMP/komari-1.6.2" 1.6.2 "$RUNNER_TEMP/glassops-v1.0.11.zip"
 
-      - name: Check WebKit comparison compatibility
+      - name: Verify v1.1.0 upgrade and native ledger on Komari 1.7.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download 1.7.0 --repo komari-monitor/komari --pattern komari-linux-amd64 --output "$RUNNER_TEMP/komari-1.7.0"
+          gh release download v1.1.0 --repo schmidttt/komari-glassops --pattern '*-build-*.zip' --output "$RUNNER_TEMP/glassops-v1.1.0.zip"
+          chmod +x "$RUNNER_TEMP/komari-1.7.0"
+          node scripts/verify-komari-admin.mjs "$RUNNER_TEMP/komari-1.7.0" 1.7.0 "$RUNNER_TEMP/glassops-v1.1.0.zip"
+
+      - name: Check WebKit comparison and detail compatibility
         env:
           PLAYWRIGHT_COMPAT_BROWSER: webkit
         run: |
-          bunx playwright test tests/visual/network-comparison.spec.ts --output=test-results/webkit --reporter=list
+          bunx playwright test tests/visual/network-comparison.spec.ts tests/visual/cycle-availability.spec.ts --output=test-results/webkit --reporter=list
 
       - name: Upload comparison screenshots
         if: always()
@@ -99,6 +108,7 @@ jobs:
           name: network-comparison
           path: |
             test-results/live-admin/1.6.2/
+            test-results/live-admin/1.7.0/
             test-results/webkit/
           if-no-files-found: ignore
           retention-days: 14

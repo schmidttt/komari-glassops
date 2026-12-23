@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAppStore } from '@/stores/app'
 import { formatBytesPerSecondWithConfig, formatBytesWithConfig, formatUptimeWithFormat } from '@/utils/helper'
-import { getDiskPercentage, getMemoryPercentage, getTrafficUsed, getTrafficUsedPercentage, hasTrafficLimit } from '@/utils/nodeMetricsHelper'
+import { getDiskPercentage, getMemoryPercentage, getTrafficUsed, getTrafficUsedPercentage, hasTrafficCycle, hasTrafficLimit } from '@/utils/nodeMetricsHelper'
 import { isNodeMatchSearch } from '@/utils/nodeSearch'
 import { formatPriceWithCycle } from '@/utils/tagHelper'
 
@@ -68,7 +68,7 @@ const compareMetrics = computed<CompareMetric[]>(() => {
     { key: 'memory', label: '内存', value: node => `${formatBytes(node.ram || 0)} / ${formatBytes(node.mem_total || 0)}`, percentage: getMemoryPercentage },
     { key: 'disk', label: '磁盘', value: node => `${formatBytes(node.disk || 0)} / ${formatBytes(node.disk_total || 0)}`, percentage: getDiskPercentage },
     { key: 'network', label: '实时网络', value: node => `↑ ${formatSpeed(node.net_out || 0)}  ↓ ${formatSpeed(node.net_in || 0)}` },
-    { key: 'traffic', label: '累计流量', value: node => `${formatBytes(node.net_total_up || 0)} ↑ / ${formatBytes(node.net_total_down || 0)} ↓` },
+    { key: 'traffic', label: selectedNodes.value.some(hasTrafficCycle) ? '当前流量' : '累计流量', value: node => `${formatBytes(node.net_total_up || 0)} ↑ / ${formatBytes(node.net_total_down || 0)} ↓` },
     {
       key: 'trafficQuota',
       label: '流量配额',
@@ -77,6 +77,21 @@ const compareMetrics = computed<CompareMetric[]>(() => {
     },
     { key: 'uptime', label: '运行时间', value: node => formatUptimeWithFormat(node.uptime || 0, 'day') },
   ]
+
+  if (selectedNodes.value.some(hasTrafficCycle)) {
+    metrics.push({
+      key: 'trafficCycle',
+      label: '流量重置',
+      value: (node) => {
+        if (node.traffic_cycle_mode === 'manual')
+          return '手动重置'
+        if (!hasTrafficCycle(node))
+          return 'Agent 累计'
+        const end = Date.parse(node.traffic_cycle_end ?? '')
+        return Number.isFinite(end) ? new Date(end).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '待更新'
+      },
+    })
+  }
 
   if (appStore.privateFeaturesAllowed || !appStore.hidePriceWhenLoggedOut) {
     metrics.push({

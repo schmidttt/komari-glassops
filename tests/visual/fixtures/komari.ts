@@ -63,6 +63,7 @@ export interface VisualFixtureOptions {
   nodeCustomTagsVisible?: boolean
   firstNodeTags?: string
   firstNodeTrafficLimit?: number
+  firstNodeStatus?: Record<string, unknown>
   homePingTaskSelections?: Record<string, number[]>
   loggedIn?: boolean
 }
@@ -333,6 +334,8 @@ async function handleRpc(route: Route, options: VisualFixtureOptions = {}): Prom
   const fixtureStatuses = Object.fromEntries(
     Object.entries(statuses).filter(([nodeUuid]) => nodeUuid in fixtureClients),
   )
+  if (options.firstNodeStatus)
+    fixtureStatuses[uuidFor(0)] = { ...fixtureStatuses[uuidFor(0)], ...options.firstNodeStatus }
   const pingRecords = Array.from({ length: 48 }, (_, index) => ({
     task_id: 1,
     client: uuid,

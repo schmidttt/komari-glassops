@@ -10,9 +10,11 @@ import { Spinner } from '@/components/ui/spinner'
 import { LOAD_RECORD_MAX_COUNT, PING_RECORD_MAX_COUNT } from '@/constants/load'
 import { loadLoadRecords, loadPingRecords } from '@/services/history.service'
 import { analyzeDiskPrediction } from '@/services/prediction.service'
+import { loadTrafficHistory } from '@/services/traffic.service'
 import { useAppStore } from '@/stores/app'
-import { formatBytesPerSecondWithConfig, formatBytesWithConfig } from '@/utils/helper'
-import { getTrafficUsed, getTrafficUsedPercentage, hasTrafficLimit } from '@/utils/nodeMetricsHelper'
+import { formatBytesWithConfig } from '@/utils/helper'
+import { getTrafficUsed, getTrafficUsedPercentage } from '@/utils/nodeMetricsHelper'
+import { projectTraffic, trafficDate } from '@/utils/trafficCycle'
 
 interface HealthRangeOption {
   key: 'day' | 'week' | 'month' | 'all'
@@ -29,6 +31,7 @@ interface NodeHealthSummary {
   loadPeak: number
   trafficUsedPercentage: number
   trafficUsedBytes: number
+  projection: ReturnType<typeof projectTraffic>
   trafficLimitBytes: number
   diskUsagePercentage: number
   diskPredictionDays: number | null
@@ -89,10 +92,6 @@ function formatBytes(bytes: number): string {
   return formatBytesWithConfig(bytes, appStore.byteDecimals)
 }
 
-function formatSpeed(bytes: number): string {
-  return formatBytesPerSecondWithConfig(bytes, appStore.byteDecimals)
-}
-
 function getMemoryPeak(records: StatusRecord[], fallbackTotal: number): number {
   let peak = 0
   for (const record of records) {
@@ -123,14 +122,6 @@ function getDiskUsagePeak(records: StatusRecord[], fallbackUsed: number, fallbac
     peak = Math.max(peak, (record.disk || 0) / total * 100)
   }
   return peak
-}
-
-function getTrafficBurnSpeed(node: NodeData): number {
-  if (!hasTrafficLimit(node))
-    return 0
-  const used = getTrafficUsed(node)
-  const uptimeSeconds = Math.max(1, node.uptime || 0)
-  return used / uptimeSeconds
 }
 
 function average(values: number[]): number {
@@ -236,7 +227,7 @@ async function loadLoadRecordsByClient(hours: number): Promise<Map<string, Statu
   return map
 }
 
-function buildNodeSummary(node: NodeData, recordsByClient: Map<string, StatusRecord[]>, pingRecordsByClient: Map<string, PingRecordLike[]>): NodeHealthSummary {
+function buildNodeSummary(node: NodeData, recordsByClient: Map<string, StatusRecord[]>, pingRecordsByClient: Map<string, PingRecordLike[]>, history?: Awaited<ReturnType<typeof loadTrafficHistory>>): NodeHealthSummary {
   const records = recordsByClient.get(node.uuid) ?? []
   const pingStats = buildPingHealthStats(pingRecordsByClient.get(node.uuid) ?? [])
   const diskPredictionState = analyzeDiskPrediction(records, node.disk_total)
@@ -249,6 +240,7 @@ function buildNodeSummary(node: NodeData, recordsByClient: Map<string, StatusRec
     cpuPeak: getCpuPeak(records, node.cpu || 0),
     memoryPeak: getMemoryPeak(records, node.mem_total),
     loadPeak: getLoadPeak(records, node.load || 0),
+    projection: projectTraffic(node, history?.get(node.uuid) ?? null, Date.now()),
     trafficUsedPercentage: getTrafficUsedPercentage(node),
     trafficUsedBytes: getTrafficUsed(node),
     trafficLimitBytes: node.traffic_limit || 0,
@@ -285,15 +277,16 @@ async function generateSummary(): Promise<void> {
 
   try {
     const hours = selectedHours.value
-    const [recordsByClient, pingRecordsByClient] = await Promise.all([
+    const [recordsByClient, trafficHistory, pingRecordsByClient] = await Promise.all([
       loadLoadRecordsByClient(hours).catch(() => realtimeRecordsByClient),
+      loadTrafficHistory(props.nodes, Date.now()).catch(() => undefined),
       loadPingRecordsByClient(hours).catch(() => new Map<string, PingRecordLike[]>()),
     ])
 
     if (requestId !== summaryRequestId)
       return
 
-    summaries.value = props.nodes.map(node => buildNodeSummary(node, recordsByClient, pingRecordsByClient))
+    summaries.value = props.nodes.map(node => buildNodeSummary(node, recordsByClient, pingRecordsByClient, trafficHistory))
     historyNote.value = recordsByClient === realtimeRecordsByClient
       ? '历史负载拉取失败，当前结果使用实时数据兜底。'
       : `历史样本最多读取 ${HEALTH_LOAD_MAX_COUNT.toLocaleString('zh-CN')} 条，保证生成速度。`
@@ -321,7 +314,11 @@ const diskRankNodes = computed(() => diskRankMode.value === 'growth' ? diskGrowt
 const diskFullSoon = computed(() => summaries.value.filter(item => item.diskPredictionDays !== null && item.diskPredictionDays <= appStore.diskPredictionThresholdDays).sort((a, b) => (a.diskPredictionDays ?? Infinity) - (b.diskPredictionDays ?? Infinity)))
 const trafficWarnings = computed(() => summaries.value.filter(item => item.trafficLimitBytes > 0 && item.trafficUsedPercentage >= appStore.homeTrafficWarningThreshold).sort((a, b) => b.trafficUsedPercentage - a.trafficUsedPercentage))
 const pingWarnings = computed(() => summaries.value.filter(item => item.pingHasData && (item.avgLoss >= 5 || item.avgLatency >= 200 || item.avgVolatility >= 3)).sort((a, b) => b.avgLoss - a.avgLoss))
-const fastestTrafficBurn = computed(() => props.nodes.filter(hasTrafficLimit).map(node => ({ node, speed: getTrafficBurnSpeed(node) })).sort((a, b) => b.speed - a.speed).slice(0, HEALTH_LIST_LIMIT))
+const trafficForecasts = computed(() => summaries.value.filter(item => item.trafficLimitBytes > 0)
+  .sort((a, b) => Number(b.projection.risk) - Number(a.projection.risk)
+    || (a.projection.exhaustAt ?? Infinity) - (b.projection.exhaustAt ?? Infinity)
+    || b.trafficUsedPercentage - a.trafficUsedPercentage)
+  .slice(0, HEALTH_LIST_LIMIT))
 
 function thresholdRisk(value: number, threshold: number, weight: number): number {
   if (value < threshold)
@@ -395,6 +392,9 @@ const summaryLines = computed(() => {
     lines.push(`${diskFullSoon.value[0]?.name} 磁盘风险最高，预计 ${Math.ceil(diskFullSoon.value[0]?.diskPredictionDays ?? 0)} 天后满。`)
   if (trafficWarnings.value.length)
     lines.push(`${trafficWarnings.value[0]?.name} 流量使用率最高：${trafficWarnings.value[0]?.trafficUsedPercentage.toFixed(1)}%。`)
+  const firstRisk = trafficForecasts.value.find(item => item.projection.risk)
+  if (firstRisk)
+    lines.push(`${firstRisk.name} 流量${firstRisk.projection.reason}。`)
   if (pingWarnings.value.length)
     lines.push(`${pingWarnings.value[0]?.name} 网络质量异常：平均丢包 ${pingWarnings.value[0]?.avgLoss.toFixed(1)}%，平均延迟 ${Math.round(pingWarnings.value[0]?.avgLatency ?? 0)}ms。`)
   if (lines.length === 1)
@@ -532,12 +532,29 @@ const summaryLines = computed(() => {
             </div>
           </CardX>
 
-          <CardX title="流量消耗速度" size="small" class="border-none bg-background/50">
-            <div v-if="fastestTrafficBurn.length" class="space-y-1 text-sm">
-              <div v-for="item in fastestTrafficBurn" :key="item.node.uuid" class="flex justify-between gap-2">
-                <span class="truncate">{{ item.node.name }}</span>
-                <span class="tabular-nums text-muted-foreground">{{ formatSpeed(item.speed) }}</span>
+          <CardX title="账期与余量预测" size="small" class="border-none bg-background/50">
+            <div v-if="trafficForecasts.length" class="divide-y divide-foreground/10 text-sm">
+              <div v-for="item in trafficForecasts" :key="item.uuid" class="space-y-1 py-2">
+                <div class="flex flex-wrap justify-between gap-1">
+                  <span class="truncate">{{ item.name }}</span>
+                  <span v-if="item.projection.remaining !== null" class="tabular-nums">余 {{ formatBytes(item.projection.remaining) }}</span>
+                </div>
+                <div class="text-xs" :class="item.projection.risk ? 'text-destructive' : 'text-muted-foreground'">
+                  {{ item.projection.reason }}
+                  <template v-if="item.projection.exhaustAt">
+                    · {{ trafficDate(item.projection.exhaustAt) }}
+                  </template>
+                </div>
+                <p v-if="item.projection.cycle" class="text-xs text-muted-foreground">
+                  <template v-if="item.projection.daily !== null">
+                    日均 {{ formatBytes(item.projection.daily) }} ·
+                  </template>
+                  {{ trafficDate(item.projection.cycle.end) }} 重置
+                </p>
               </div>
+              <p class="pt-2 text-xs text-muted-foreground">
+                按本期最近 7 天估算 · 本地时间
+              </p>
             </div>
             <div v-else class="text-sm text-muted-foreground">
               暂无配额节点

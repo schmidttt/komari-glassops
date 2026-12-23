@@ -398,6 +398,15 @@ export class KomariApi {
     }
   }
 
+  getAvailabilitySummary(uuid: string, signal: AbortSignal): Promise<unknown> {
+    return this.getRaw(`/plugin/availability-history/v1/summary?days=30&uuids=${encodeURIComponent(uuid)}`, signal)
+  }
+
+  getAvailabilityEvents(uuid: string, from: string, to: string, signal: AbortSignal): Promise<unknown> {
+    const query = new URLSearchParams({ uuid, from, to, limit: '100' })
+    return this.getRaw(`/plugin/availability-history/v1/events?${query}`, signal)
+  }
+
   // ===== 用户信息接口 =====
 
   /**

@@ -160,8 +160,27 @@ export interface GpuDetailedInfo {
   temperature?: number
 }
 
+/** Komari 1.7.0 live totals are already adjusted by the server ledger. */
+export interface TrafficCycle {
+  traffic_cycle_mode?: 'monthly' | 'fixed_days' | 'manual' | 'agent'
+  traffic_cycle_start?: string
+  traffic_cycle_end?: string
+  traffic_calibrated?: boolean
+}
+
+export interface TrafficConfig {
+  uuid: string
+  mode: string
+  reset_day: number
+  interval_days: number
+  timezone: string
+  cycle_start_at?: string
+  cycle_end_at?: string
+  has_baseline: boolean
+}
+
 /** 节点状态 */
-export interface NodeStatus {
+export interface NodeStatus extends TrafficCycle {
   client: string
   time: string
   cpu: number
@@ -867,8 +886,13 @@ export class KomariRpc {
   }
 
   /**
-   * 获取所有节点最新状态
+   * 仅登录管理员读取当前节点账期配置
    */
+  async getClientTraffic(uuid: string, signal?: AbortSignal): Promise<TrafficConfig> {
+    return this.client.call<TrafficConfig>('admin:getClientTraffic', { uuid, check_agent_config: false }, signal)
+  }
+
+  /** 获取所有节点最新状态 */
   async getNodesLatestStatus(): Promise<Record<string, NodeStatus>> {
     return this.client.call<Record<string, NodeStatus>>('common:getNodesLatestStatus')
   }

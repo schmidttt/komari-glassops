@@ -2,10 +2,10 @@
   "name": "Komari GlassOps",
   "short": "GlassOps",
   "description": "A community-based glassmorphism operations theme for Komari",
-  "version": "1.1.0",
+  "version": "1.3.0",
   "author": "Schmidt",
   "url": "https://github.com/Schmidttt/komari-glassops",
-  "preview": "preview-v1.1.0.png",
+  "preview": "preview-v1.3.0.png",
   "configuration": {
     "type": "managed",
     "name": "主题设置",
@@ -61,7 +61,7 @@
       { "name": "节点详情图表", "type": "title" },
       { "key": "gpuChartEnabled", "name": "显示 GPU 指标图", "type": "switch", "default": false, "help": "控制 GPU 利用率、设备、显存和 GPU 温度序列；无 GPU 数据时自动隐藏。" },
       { "key": "chartDashboardPreset", "name": "详情负载图方案", "type": "select", "default": "默认", "options": "默认,精简,资源,网络,GPU,延迟,运维,完整,自定义", "help": "资源、网络、GPU、延迟和运维按指标族组合；完整覆盖官方 25 个指标。自定义读取下方 keys。" },
-      { "key": "chartDashboardTemplate", "name": "自定义详情图表 keys", "type": "richtext", "default": "cpu\nmemory\ndisk\nnetwork\ngpu\nconnections\nprocess", "help": "逗号、空格或换行分隔。 cpu=CPU/负载； memory=RAM/Swap及总量； disk=磁盘/总量； network=实时上下行； traffic=累计与周期流量； gpu=GPU/设备利用率； gpuMemory=GPU显存/总量； temperature=系统/GPU温度； connections=TCP/UDP； process=进程； ping=Ping延迟； pingLoss=Ping丢包。旧 JSON 仍兼容。" },
+      { "key": "chartDashboardTemplate", "name": "自定义详情图表 keys", "type": "richtext", "default": "cpu\nmemory\ndisk\nnetwork\ngpu\nconnections\nprocess", "help": "逗号、空格或换行分隔。 cpu=CPU/负载； memory=RAM/Swap及总量； disk=磁盘/总量； network=实时上下行； traffic=累计与区间流量； gpu=GPU/设备利用率； gpuMemory=GPU显存/总量； temperature=系统/GPU温度； connections=TCP/UDP； process=进程； ping=Ping延迟； pingLoss=Ping丢包。旧 JSON 仍兼容。" },
 
       { "name": "自定义背景", "type": "title" },
       { "key": "backgroundEnabled", "name": "启用自定义背景", "type": "switch", "default": false, "help": "启用后可设置自定义图片或视频作为页面背景" },

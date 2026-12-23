@@ -7,6 +7,8 @@ export type PermissionKey
   = | 'advancedTools'
     | 'snapshotExport'
     | 'healthSummary'
+    | 'availabilityEvents'
+    | 'trafficConfig'
     | 'providerValue'
     | 'nodeTopology'
     | 'auditLog'

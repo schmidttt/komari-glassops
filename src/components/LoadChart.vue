@@ -578,7 +578,14 @@ async function loadMetricHistoryRecords(params: Pick<MetricQueryParams, 'hours' 
     fill_empty: true,
     max_points: METRIC_HISTORY_MAX_POINTS,
     aggregation: 'avg',
-    aggregation_by_metric: { 'net.in.rate': 'max', 'net.out.rate': 'max' },
+    aggregation_by_metric: {
+      'net.in.rate': 'max',
+      'net.out.rate': 'max',
+      'net.total.up': 'last',
+      'net.total.down': 'last',
+      'traffic.up': 'sum',
+      'traffic.down': 'sum',
+    },
   })
 
   const series = normalizeMetricSeriesList(result.series)
@@ -803,10 +810,10 @@ function gpuDeviceEntries(): Array<{ index: number, name: string }> {
 }
 
 const trafficChartSeries = computed<MetricChartSeriesData[]>(() => [
-  recordMetricSeries('累计下载', chartColors.quinary, 'bytes', record => record.net_total_down),
-  recordMetricSeries('累计上传', chartColors.quaternary, 'bytes', record => record.net_total_up),
-  recordMetricSeries('周期下载', chartColors.tertiary, 'bytes', record => record.traffic_down, true),
-  recordMetricSeries('周期上传', chartColors.secondary, 'bytes', record => record.traffic_up, true),
+  recordMetricSeries('Agent 累计下载', chartColors.quinary, 'bytes', record => record.net_total_down),
+  recordMetricSeries('Agent 累计上传', chartColors.quaternary, 'bytes', record => record.net_total_up),
+  recordMetricSeries('区间下载', chartColors.tertiary, 'bytes', record => record.traffic_down, true),
+  recordMetricSeries('区间上传', chartColors.secondary, 'bytes', record => record.traffic_up, true),
 ].filter(seriesHasData))
 
 const gpuMemoryChartSeries = computed<MetricChartSeriesData[]>(() => gpuDeviceEntries().flatMap((device, index) => {
@@ -1766,7 +1773,7 @@ onMounted(() => {
 
         <MetricSeriesChartCard
           v-if="isChartCardEnabled('traffic')"
-          title="累计与周期流量"
+          title="累计与区间流量"
           icon="tabler:arrows-transfer-up-down"
           tone="sky"
           :series="trafficChartSeries"
