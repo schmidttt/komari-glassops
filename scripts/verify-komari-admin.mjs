@@ -180,6 +180,8 @@ try {
       uuid,
       mode: 'monthly',
       reset_day: 8,
+      // Komari 1.7 validates both fields even when only the monthly reset day applies.
+      interval_days: 30,
       timezone: 'Asia/Shanghai',
       traffic_limit: 10737418240,
       traffic_limit_type: 'sum',
